@@ -207,10 +207,6 @@
                   <i data-feather="clock"></i>
                   <span>{{ exam.schedule_time }}</span>
                 </li>
-                <li>
-                  <i data-feather="watch"></i>
-                  <span>{{ exam.duration }}</span>
-                </li>
               </ul>
             </div>
             <div class="dashboard-card-footer" style="gap:0.4rem;flex-wrap:wrap;justify-content:space-between;align-items:center;">
@@ -235,17 +231,17 @@
               </div>
               <div class="d-flex gap-2">
                 {% if exam.status == "Submitted" and exam.can_show_results %}
-                <a href="/exam/{{ exam.submission }}" class="btn btn-sm btn-outline-secondary dashboard-action">
+                <a href="/exam/{{ exam.submission }}" title="View result" class="btn btn-sm btn-outline-secondary dashboard-action">
                   <i data-feather="file-text"></i> Result
                 </a>
                 {% endif %}
                 {% if exam.certification_enabled and exam.certificate_exists %}
-                <button type="button" onclick="downloadCertificate('{{ exam.certificate_name }}')" class="btn btn-sm btn-outline-success dashboard-action">
+                <button type="button" onclick="downloadCertificate('{{ exam.certificate_name }}')" title="Download certificate" class="btn btn-sm btn-outline-success dashboard-action">
                   <i data-feather="award"></i> Certificate
                 </button>
                 {% endif %}
                 {% if exam.leaderboard_enabled %}
-                <a href="/leaderboard/{{ exam.submission }}" class="btn btn-sm btn-outline-secondary dashboard-action">
+                <a href="/leaderboard/{{ exam.submission }}" title="View leaderboard" class="btn btn-sm btn-outline-secondary dashboard-action">
                   <i data-feather="bar-chart-2"></i>
                 </a>
                 {% endif %}
