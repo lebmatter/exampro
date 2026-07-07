@@ -78,6 +78,17 @@ def assert_partner_access(partner_name=None):
     return user_partner
 
 def create_sample_exams():
+    settings = frappe.get_single("Exam Settings")
+    if not settings.linkedin_share_text:
+        settings.linkedin_share_text = 'Proud to share that I scored {score}/{max_score} on "{exam_name}" — {status}! 🎓\n#ExamPro #Learning #ProfessionalDevelopment'
+    if not settings.x_share_text:
+        settings.x_share_text = 'Just scored {score}/{max_score} on "{exam_name}" — {status}! 🎯 #ExamPro #Learning'
+    if not settings.default_text_model:
+        settings.default_text_model = "anthropic/claude-sonnet-4-6"
+    if not settings.default_image_model:
+        settings.default_image_model = "bytedance-seed/seedream-4.5"
+    settings.save()
+
     # Create question categories
     capitals_category = "World Capitals"
     space_category = "Earth and Space"
