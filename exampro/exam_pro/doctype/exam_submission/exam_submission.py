@@ -1059,7 +1059,7 @@ def exam_overview(exam_submission=None):
 			}
 		if resitem["marked_for_later"]:
 			res["total_marked_for_later"] += 1
-		else:
+		elif resitem["answer"]:
 			res["total_answered"] += 1
 
 	# find total non-attempted
