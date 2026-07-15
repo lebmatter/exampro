@@ -49,7 +49,7 @@ def get_s3_client():
     Settings produces a fresh client without a restart.
     """
     try:
-        settings = frappe.get_single("Exam Settings")
+        settings = frappe.get_cached_doc("Exam Settings")
         cfdomain = settings.get_storage_endpoint()
         if not cfdomain:
             frappe.throw(_("Storage endpoint is not configured. Please check Exam Settings."))
@@ -259,7 +259,7 @@ class ExamSubmission(Document):
 			return
 
 		try:
-			settings = frappe.get_single("Exam Settings")
+			settings = frappe.get_cached_doc("Exam Settings")
 			s3_client = get_s3_client()
 
 			paginator = s3_client.get_paginator('list_objects_v2')
@@ -1072,12 +1072,16 @@ def get_videos(exam_submission, ttl=None):
 	"""
 	Get list of videos. Optional cache the urls with ttl
 	"""
+	cache_key = f"exampro:video_list:{exam_submission}"
+	cached_response = frappe.cache().get_value(cache_key, expires=True)
+	if cached_response:
+		return cached_response
+
 	try:
-		settings = frappe.get_single("Exam Settings")
+		settings = frappe.get_cached_doc("Exam Settings")
 		s3_client = get_s3_client()
 		res = {"videos": {}}
 
-		# Paginator to handle buckets with many objects
 		paginator = s3_client.get_paginator('list_objects_v2')
 		for page in paginator.paginate(Bucket=settings.s3_bucket, Prefix=exam_submission):
 			if 'Contents' in page:
@@ -1085,7 +1089,6 @@ def get_videos(exam_submission, ttl=None):
 					if not obj['Key'].endswith('.webm'):
 						continue
 
-					# check cache for presigned url
 					filetimestamp = obj['Key'].split("/")[-1][:-4]
 					cached_url = frappe.cache().get_value(obj['Key'], expires=True)
 					if not cached_url:
@@ -1100,6 +1103,8 @@ def get_videos(exam_submission, ttl=None):
 							frappe.cache().set_value(obj['Key'], presigned_url, expires_in_sec=ttl)
 					else:
 						res["videos"][filetimestamp] = cached_url
+
+		frappe.cache().set_value(cache_key, res, expires_in_sec=15)
 		return res
 	except Exception as e:
 		# Log the specific error for debugging
@@ -1139,10 +1144,7 @@ def exam_video_list(exam_submission):
 #########################
 @frappe.whitelist()
 def proctor_video_list(exam_submission=None):
-	"""
-	Get the list of videos from s3
-	TODO Add a caching layer to stop generating duplicate urls
-	"""
+	"""Get the list of videos from s3."""
 	assert exam_submission
 	if frappe.session.user == "Guest":
 		raise frappe.PermissionError(_("Please login to access this page."))
@@ -1175,6 +1177,53 @@ def proctor_video_list(exam_submission=None):
 							title=_("Storage Connection Error"), indicator="orange")
 
 	return res
+
+
+@frappe.whitelist()
+def proctor_video_list_batch(exam_submissions=None):
+	"""Get video lists for multiple submissions in one call."""
+	if not exam_submissions:
+		return {"results": {}}
+	if isinstance(exam_submissions, str):
+		exam_submissions = frappe.parse_json(exam_submissions)
+
+	if frappe.session.user == "Guest":
+		raise frappe.PermissionError(_("Please login to access this page."))
+
+	is_manager = "Exam Manager" in frappe.get_roles()
+
+	rows = frappe.db.sql(
+		"""SELECT name, assigned_proctor, exam
+		   FROM `tabExam Submission`
+		   WHERE name IN %s""",
+		[exam_submissions],
+		as_dict=True,
+	)
+	submission_map = {r.name: r for r in rows}
+
+	results = {}
+	for name in exam_submissions:
+		row = submission_map.get(name)
+		if not row:
+			continue
+		if not is_manager and frappe.session.user != row.assigned_proctor:
+			continue
+		if not frappe.get_cached_value("Exam", row.exam, "enable_video_proctoring"):
+			results[name] = {"videos": {}}
+			continue
+
+		ttl = frappe.get_cached_value("Exam", row.exam, "duration") * 60 + 900
+		try:
+			results[name] = get_videos(name, ttl)
+		except Exception as e:
+			frappe.log_error(
+				f"Error retrieving videos for {name}: {e!s}",
+				"proctor_video_list_batch error",
+			)
+			results[name] = {"videos": {}}
+
+	return {"results": results}
+
 
 @frappe.whitelist()
 def get_submission_gaze_data(exam_submission=None):
@@ -1224,7 +1273,7 @@ def inspect_video_files(exam_submission=None):
 	if not frappe.has_permission("Exam Submission", "read", doc=exam_submission):
 		raise frappe.PermissionError(_("No permission to access this exam submission."))
 
-	settings = frappe.get_single("Exam Settings")
+	settings = frappe.get_cached_doc("Exam Settings")
 	files = []
 	try:
 		s3_client = get_s3_client()
@@ -1354,7 +1403,7 @@ def get_video_upload_url(exam_submission=None, chunk_size=None):
 			)
 	cache.set_value(rate_key, now_ts, expires_in_sec=60)
 
-	settings = frappe.get_single("Exam Settings")
+	settings = frappe.get_cached_doc("Exam Settings")
 	bucket = settings.s3_bucket
 	if not bucket:
 		frappe.throw(_("Storage bucket is not configured."))
@@ -1433,7 +1482,7 @@ def get_screenshot_upload_url(exam_submission=None, file_size=None):
 			)
 	cache.set_value(rate_key, now_ts, expires_in_sec=60)
 
-	settings = frappe.get_single("Exam Settings")
+	settings = frappe.get_cached_doc("Exam Settings")
 	bucket = settings.s3_bucket
 	if not bucket:
 		frappe.throw(_("Storage bucket is not configured."))
@@ -1485,7 +1534,7 @@ def get_screenshot_list(exam_submission=None):
 	if not frappe.has_permission("Exam Submission", "read", doc=exam_submission):
 		raise frappe.PermissionError(_("No permission to access this exam submission."))
 
-	settings = frappe.get_single("Exam Settings")
+	settings = frappe.get_cached_doc("Exam Settings")
 	screenshots = []
 	prefix = f"{exam_submission}/screenshots/"
 	try:

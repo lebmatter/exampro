@@ -85,27 +85,29 @@ function proctorApp() {
       }
     },
     
-    // Update video list from server
+    // Update video list from server (single batch call)
     async updateVideoList() {
-      for (const submission of this.submissions) {
-        // Skip video processing if video proctoring is disabled
-        if (!submission.enable_video_proctoring) {
-          console.log(`Video proctoring is disabled for ${submission.name}, skipping video processing`);
-          continue;
-        }
-        
-        try {
-          const data = await this.apiCall({
-            method: "exampro.exam_pro.doctype.exam_submission.exam_submission.proctor_video_list",
-            args: { exam_submission: submission.name }
-          });
-          
-          if (data.message && data.message.videos) {
-            this.processVideoData(submission.name, data.message.videos);
+      const names = this.submissions
+        .filter(s => s.enable_video_proctoring)
+        .map(s => s.name);
+
+      if (names.length === 0) return;
+
+      try {
+        const data = await this.apiCall({
+          method: "exampro.exam_pro.doctype.exam_submission.exam_submission.proctor_video_list_batch",
+          args: { exam_submissions: JSON.stringify(names) }
+        });
+
+        if (data.message && data.message.results) {
+          for (const [name, result] of Object.entries(data.message.results)) {
+            if (result.videos) {
+              this.processVideoData(name, result.videos);
+            }
           }
-        } catch (error) {
-          console.error(`Failed to load videos for ${submission.name}:`, error);
         }
+      } catch (error) {
+        console.error('Failed to batch load videos:', error);
       }
     },
     
@@ -245,18 +247,24 @@ function proctorApp() {
         }
 
         // Kick off video loading for any newly appeared submissions
-        for (const s of newLive) {
-          if (!s.enable_video_proctoring) continue;
+        const newVideoNames = newLive
+          .filter(s => s.enable_video_proctoring)
+          .map(s => s.name);
+        if (newVideoNames.length > 0) {
           try {
             const vdata = await this.apiCall({
-              method: "exampro.exam_pro.doctype.exam_submission.exam_submission.proctor_video_list",
-              args: { exam_submission: s.name }
+              method: "exampro.exam_pro.doctype.exam_submission.exam_submission.proctor_video_list_batch",
+              args: { exam_submissions: JSON.stringify(newVideoNames) }
             });
-            if (vdata.message && vdata.message.videos) {
-              this.processVideoData(s.name, vdata.message.videos);
+            if (vdata.message && vdata.message.results) {
+              for (const [name, result] of Object.entries(vdata.message.results)) {
+                if (result.videos) {
+                  this.processVideoData(name, result.videos);
+                }
+              }
             }
           } catch (e) {
-            console.error(`Failed to load videos for new submission ${s.name}:`, e);
+            console.error('Failed to batch load videos for new submissions:', e);
           }
         }
 
@@ -787,7 +795,7 @@ function proctorApp() {
       setInterval(async () => {
         await this.updateVideoList();
         await this.updateSidebarMessages();
-      }, 5000);
+      }, 15000);
 
       setInterval(async () => {
         await this.updateCandidateLists();
