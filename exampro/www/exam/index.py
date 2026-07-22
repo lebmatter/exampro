@@ -8,7 +8,7 @@ from frappe.utils.data import markdown
 from exampro.exam_pro.api.utils import submit_candidate_pending_exams, redirect_to_exams_list
 
 from exampro.exam_pro.doctype.exam_submission.exam_submission import \
-	get_current_qs
+	get_current_qs, prepare_submission_doc
 from exampro.exam_pro.doctype.exam_schedule.exam_schedule import get_schedule_status
 
 # ACTIVE_EXAM_CODE_CACHE = "ACTIVEEXAMCODECACHE"
@@ -237,8 +237,7 @@ def get_context(context):
 	elif exam_details["is_live"]:
 		context.alert = {}
 
-		submission_doc = frappe.get_doc("Exam Submission", exam_details["exam_submission"])
-		submission_doc.prepare()
+		prepare_submission_doc(exam_details["exam_submission"])
 
 		exam = frappe.db.get_value(
 			"Exam", exam_details["exam"], ["name","title", "instructions"], as_dict=True

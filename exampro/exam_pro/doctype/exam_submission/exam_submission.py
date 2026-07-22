@@ -364,61 +364,60 @@ class ExamSubmission(Document):
 
 		self.submitted_answers = []
 
-	def prepare(self):
-		self._bulk_insert_answers()
+@frappe.whitelist()
+def prepare_submission_doc(exam_submission):
+	if frappe.db.exists("Exam Answer", {"parent": exam_submission}):
+		return
 
-	def _bulk_insert_answers(self):
-		"""
-		Create one Exam Answer row per question in a single INSERT.
+	sub = frappe.db.get_value(
+		"Exam Submission", exam_submission, ["exam", "candidate"], as_dict=True
+	)
+	if not sub:
+		frappe.throw("Invalid exam submission.")
 
-		Replaces the per-row inserts that the framework would issue if these
-		were appended to the child table before insert(). At 500 candidates ×
-		60 questions, this collapses ~30k INSERTs into ~500.
-		"""
-		if frappe.db.exists("Exam Answer", {"parent": self.name}):
-			return
+	questions = frappe.get_all(
+		"Exam Added Question",
+		filters={"parent": sub.exam},
+		fields=["exam_question"],
+		order_by="idx asc",
+	)
+	if not questions:
+		return
 
-		questions = frappe.get_all(
-			"Exam Added Question",
-			filters={"parent": self.exam},
-			fields=["exam_question"],
-			order_by="idx asc",
-		)
-		if not questions:
-			return
+	if frappe.get_cached_value("Exam", sub.exam, "randomize_questions"):
+		random.shuffle(questions)
 
-		if frappe.get_cached_value("Exam", self.exam, "randomize_questions"):
-			random.shuffle(questions)
+	now_ts = frappe.utils.now()
+	user = frappe.session.user or "Administrator"
 
-		now_ts = frappe.utils.now()
-		user = frappe.session.user or "Administrator"
+	fields = [
+		"name", "creation", "modified", "modified_by", "owner",
+		"docstatus", "idx",
+		"parent", "parentfield", "parenttype",
+		"seq_no", "exam_question", "evaluation_status",
+		"marked_for_later", "is_correct", "mark",
+	]
 
-		fields = [
-			"name", "creation", "modified", "modified_by", "owner",
-			"docstatus", "idx",
-			"parent", "parentfield", "parenttype",
-			"seq_no", "exam_question", "evaluation_status",
-			"marked_for_later", "is_correct", "mark",
-		]
+	values = []
+	for idx, qs in enumerate(questions):
+		seq_no = idx + 1
+		values.append((
+			frappe.generate_hash(length=10),
+			now_ts, now_ts, user, user,
+			0,
+			seq_no,
+			exam_submission, "submitted_answers", "Exam Submission",
+			seq_no,
+			qs["exam_question"],
+			"Not Attempted",
+			0,
+			0,
+			0.0,
+		))
 
-		values = []
-		for idx, qs in enumerate(questions):
-			seq_no = idx + 1
-			values.append((
-				frappe.generate_hash(length=10),  # name
-				now_ts, now_ts, user, user,
-				0,            # docstatus
-				seq_no,       # idx
-				self.name, "submitted_answers", "Exam Submission",
-				seq_no,
-				qs["exam_question"],
-				"Not Attempted",
-				0,            # marked_for_later
-				0,            # is_correct
-				0.0,          # mark
-			))
+	frappe.db.bulk_insert("Exam Answer", fields=fields, values=values)
+	frappe.db.commit()
 
-		frappe.db.bulk_insert("Exam Answer", fields=fields, values=values)
 
 @frappe.whitelist()
 def get_examiner_assignment_counts(exam_schedule):
