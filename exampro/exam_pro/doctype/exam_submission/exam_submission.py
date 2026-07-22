@@ -362,12 +362,9 @@ class ExamSubmission(Document):
 			self.new_user = 1
 			self.reset_password_key = frappe.db.get_value("User", self.candidate, "reset_password_key")
 
-		# Child Exam Answer rows are bulk-inserted in after_insert (see _bulk_insert_answers).
-		# Leaving submitted_answers empty here means Frappe's standard child-row insert
-		# loop is a no-op, so we skip ~N per-row INSERTs for an N-question exam.
 		self.submitted_answers = []
 
-	def after_insert(self):
+	def prepare(self):
 		self._bulk_insert_answers()
 
 	def _bulk_insert_answers(self):
@@ -378,6 +375,9 @@ class ExamSubmission(Document):
 		were appended to the child table before insert(). At 500 candidates ×
 		60 questions, this collapses ~30k INSERTs into ~500.
 		"""
+		if frappe.db.exists("Exam Answer", {"parent": self.name}):
+			return
+
 		questions = frappe.get_all(
 			"Exam Added Question",
 			filters={"parent": self.exam},

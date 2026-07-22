@@ -236,6 +236,10 @@ def get_context(context):
 	
 	elif exam_details["is_live"]:
 		context.alert = {}
+
+		submission_doc = frappe.get_doc("Exam Submission", exam_details["exam_submission"])
+		submission_doc.prepare()
+
 		exam = frappe.db.get_value(
 			"Exam", exam_details["exam"], ["name","title", "instructions"], as_dict=True
 		)
