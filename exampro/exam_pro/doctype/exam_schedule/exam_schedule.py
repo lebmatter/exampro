@@ -7,7 +7,7 @@ import frappe
 import base64
 import uuid
 
-from frappe.utils import now
+from frappe.utils import now, strip_html
 from frappe.model.document import Document
 from exampro.exam_pro.api.utils import submit_candidate_pending_exams
 from exampro.exam_pro.api.examops import evaluation_values
@@ -845,3 +845,64 @@ def export_results_csv(schedule_name):
 
 	return output.getvalue()
 
+
+@frappe.whitelist()
+def export_all_answers_csv(schedule_name):
+	user_roles = frappe.get_roles()
+	if "Exam Manager" not in user_roles:
+		frappe.throw("You do not have permission to export answers.")
+
+	sched = frappe.get_doc("Exam Schedule", schedule_name, ignore_permissions=True)
+	max_additional_time = frappe.db.get_value("Exam Submission", {"exam_schedule": schedule_name}, "max(additional_time_given)") or 0
+	if sched.get_status(additional_time=max_additional_time) != "Completed":
+		frappe.throw("Answers can only be exported after the schedule is completed.")
+
+	exam_name = frappe.db.get_value("Exam", sched.exam, "title") or sched.exam
+	answer_rows = frappe.db.sql(
+		"""
+		SELECT
+			sub.candidate AS user_email,
+			COALESCE(ans.question, ques.question, '') AS question,
+			ans.exam_question AS question_id,
+			ques.mark AS mark,
+			ans.mark AS obtained_mark
+		FROM `tabExam Submission` sub
+		INNER JOIN `tabExam Answer` ans
+			ON ans.parent = sub.name
+			AND ans.parenttype = 'Exam Submission'
+			AND ans.parentfield = 'submitted_answers'
+		LEFT JOIN `tabExam Question` ques ON ques.name = ans.exam_question
+		WHERE sub.exam_schedule = %s
+		ORDER BY sub.candidate ASC, ans.idx ASC
+		""",
+		(schedule_name,),
+		as_dict=True,
+	)
+
+	import csv
+	import io
+
+	output = io.StringIO()
+	writer = csv.writer(output)
+	writer.writerow([
+		"exam_name",
+		"schedule_name",
+		"user_email",
+		"question",
+		"question_id",
+		"mark",
+		"obtained_mark",
+	])
+
+	for row in answer_rows:
+		writer.writerow([
+			exam_name,
+			sched.name,
+			row.user_email or "",
+			strip_html(row.question or "").strip(),
+			row.question_id or "",
+			row.mark if row.mark is not None else "",
+			row.obtained_mark if row.obtained_mark is not None else "",
+		])
+
+	return output.getvalue()

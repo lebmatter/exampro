@@ -86,6 +86,11 @@ function add_status_based_actions(frm, status) {
         frm.add_custom_button(__('Export Results as CSV'), function() {
             export_results_csv(frm);
         }, __('Actions'));
+
+        // Export all candidate answers as CSV - only for Completed
+        frm.add_custom_button(__('Export All Answers'), function() {
+            export_all_answers_csv(frm);
+        }, __('Actions'));
     }
     
     if (status !== "Completed") {
@@ -386,6 +391,27 @@ function export_results_csv(frm) {
                 let a = document.createElement('a');
                 a.href = url;
                 a.download = frm.doc.name + '_results.csv';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+        }
+    });
+}
+
+function export_all_answers_csv(frm) {
+    frappe.show_alert({ message: __('Preparing answers CSV export...'), indicator: 'blue' });
+    frappe.call({
+        method: 'exampro.exam_pro.doctype.exam_schedule.exam_schedule.export_all_answers_csv',
+        args: { schedule_name: frm.doc.name },
+        callback: function(r) {
+            if (r.message) {
+                let blob = new Blob([r.message], { type: 'text/csv' });
+                let url = URL.createObjectURL(blob);
+                let a = document.createElement('a');
+                a.href = url;
+                a.download = frm.doc.name + '_all_answers.csv';
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
