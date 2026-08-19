@@ -259,6 +259,12 @@ fixtures = [
         "filters": [
             ["name", "in", ["ExamPro Default Certificate"]]
         ]
+    },
+    {
+        "dt": "Notification",
+        "filters": [
+            ["name", "in", ["New Candidate Exam Assignment"]]
+        ]
     }
 ]
 
