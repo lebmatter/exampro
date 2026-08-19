@@ -873,6 +873,13 @@ frappe.ready(() => {
         e.preventDefault();
     });
 
+    // Disable paste and cut on exam input fields when copy-paste is disabled
+    if (exam.disable_copy_paste) {
+        $(document).on('paste cut', '#examTextInput textarea', function(e) {
+            e.preventDefault();
+        });
+    }
+
     // Disable screenshot-related key combinations
     document.addEventListener('keydown', function(e) {
         // Disable "Print Screen" (PrtSc)
