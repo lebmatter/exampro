@@ -7,3 +7,4 @@ node_modules
 dump.rdb
 style.md
 __pycache__
+start.sh
