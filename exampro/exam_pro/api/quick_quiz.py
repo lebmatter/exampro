@@ -58,7 +58,7 @@ def _build_question_list(quiz, include_correct=False):
 
 
 def _build_leaderboard(quiz_name, limit=20):
-	"""Return top submissions for a quiz, ordered by score desc then time asc."""
+	"""Return latest submission per participant, ordered by score desc then time asc."""
 	submissions = frappe.get_all(
 		"Quick Quiz Submission",
 		filters={
@@ -67,15 +67,35 @@ def _build_leaderboard(quiz_name, limit=20):
 		},
 		fields=[
 			"participant_name",
+			"participant_email",
+			"user",
 			"score",
 			"total_points",
 			"correct_count",
 			"time_taken_seconds",
+			"creation",
 		],
-		order_by="score desc, time_taken_seconds asc",
-		limit_page_length=limit,
+		order_by="creation desc",
+		limit_page_length=0,
 	)
-	return submissions
+
+	seen = set()
+	unique = []
+	for s in submissions:
+		key = s.user or s.participant_name
+		if key in seen:
+			continue
+		seen.add(key)
+		s.participant_name = s.participant_name or s.participant_email or "Anonymous"
+		unique.append(s)
+
+	unique.sort(key=lambda s: (-1 * (s.score or 0), s.time_taken_seconds or 0))
+	for s in unique:
+		s.pop("user", None)
+		s.pop("creation", None)
+		s.pop("participant_email", None)
+
+	return unique[:limit]
 
 
 def _broadcast_question(quiz, question_idx):
@@ -125,6 +145,8 @@ def get_quiz_info(short_uuid):
 		"timer_enabled",
 		"timer_seconds",
 		"show_correct_after_answer",
+		"allow_multiple_attempts",
+		"show_leaderboard",
 	]
 	quiz = frappe.get_value(
 		"Quick Quiz",
@@ -137,6 +159,15 @@ def get_quiz_info(short_uuid):
 
 	if "Exam Manager" in frappe.get_roles():
 		quiz["pin_code"] = frappe.get_value("Quick Quiz", quiz.name, "pin_code")
+
+	# Check if logged-in user has already attempted this quiz
+	if frappe.session.user and frappe.session.user != "Guest":
+		quiz["has_attempted"] = bool(
+			frappe.db.exists(
+				"Quick Quiz Submission",
+				{"quiz": quiz.name, "user": frappe.session.user},
+			)
+		)
 
 	return quiz
 
@@ -176,6 +207,15 @@ def join_quiz(short_uuid, participant_name, pin=None):
 		user_link = frappe.session.user
 		if not participant_name:
 			participant_name = frappe.get_value("User", frappe.session.user, "full_name")
+
+		# Check for prior attempt if multiple attempts are not allowed
+		if not quiz.allow_multiple_attempts:
+			existing = frappe.db.exists(
+				"Quick Quiz Submission",
+				{"quiz": quiz.name, "user": frappe.session.user},
+			)
+			if existing:
+				frappe.throw("You have already attempted this quiz")
 
 	# Create submission
 	submission = frappe.get_doc({
@@ -373,11 +413,11 @@ def get_quiz_results(submission_id):
 
 @frappe.whitelist(allow_guest=True)
 def get_leaderboard(short_uuid):
-	"""Return top 20 submissions for a Kahoot quiz."""
+	"""Return top 20 submissions for a quiz with leaderboard enabled."""
 	quiz = _get_published_quiz(short_uuid)
 
-	if quiz.quiz_mode != "Kahoot":
-		frappe.throw("Leaderboard is only available for Kahoot mode quizzes")
+	if not quiz.show_leaderboard:
+		frappe.throw("Leaderboard is not enabled for this quiz")
 
 	leaderboard = _build_leaderboard(quiz.name, limit=20)
 	return {"leaderboard": leaderboard}

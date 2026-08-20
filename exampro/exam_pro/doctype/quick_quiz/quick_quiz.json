@@ -23,6 +23,8 @@
   "marks_per_question",
   "randomize_questions",
   "show_correct_after_answer",
+  "allow_multiple_attempts",
+  "show_leaderboard",
   "section_break_desc",
   "description",
   "questions_tab",
@@ -142,6 +144,18 @@
    "label": "Show Correct Answer After Each Question"
   },
   {
+   "default": "0",
+   "fieldname": "allow_multiple_attempts",
+   "fieldtype": "Check",
+   "label": "Allow Multiple Attempts"
+  },
+  {
+   "default": "0",
+   "fieldname": "show_leaderboard",
+   "fieldtype": "Check",
+   "label": "Show Leaderboard"
+  },
+  {
    "fieldname": "section_break_desc",
    "fieldtype": "Section Break"
   },
@@ -216,7 +230,7 @@
    "write": 1
   }
  ],
- "modified": "2026-06-30 12:00:00.000000",
+ "modified": "2026-08-19 13:00:00.000000",
  "modified_by": "labeeb@zerodha.com",
  "quick_entry": 1,
  "sort_field": "modified",

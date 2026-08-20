@@ -110,6 +110,8 @@ def get_quiz_detail(name):
 		"theme": doc.theme,
 		"randomize_questions": doc.randomize_questions,
 		"show_correct_after_answer": doc.show_correct_after_answer,
+		"allow_multiple_attempts": doc.allow_multiple_attempts,
+		"show_leaderboard": doc.show_leaderboard,
 		"marks_per_question": doc.marks_per_question or 1,
 		"description": doc.description or "",
 		"total_questions": doc.total_questions,
@@ -135,7 +137,8 @@ def save_quiz(data):
 			"title", "quiz_mode", "status", "access_type", "pin_code",
 			"image", "timer_enabled", "timer_seconds", "theme",
 			"marks_per_question", "randomize_questions",
-			"show_correct_after_answer", "description",
+			"show_correct_after_answer", "allow_multiple_attempts",
+			"show_leaderboard", "description",
 		):
 			if field in data:
 				doc.set(field, data[field])
@@ -173,6 +176,8 @@ def save_quiz(data):
 			"marks_per_question": data.get("marks_per_question", 1),
 			"randomize_questions": data.get("randomize_questions", 0),
 			"show_correct_after_answer": data.get("show_correct_after_answer", 1),
+			"allow_multiple_attempts": data.get("allow_multiple_attempts", 0),
+			"show_leaderboard": data.get("show_leaderboard", 0),
 			"description": data.get("description", ""),
 			"questions": [],
 		}
@@ -230,6 +235,8 @@ def duplicate_quiz(name):
 		"marks_per_question": source.marks_per_question or 1,
 		"randomize_questions": source.randomize_questions,
 		"show_correct_after_answer": source.show_correct_after_answer,
+		"allow_multiple_attempts": source.allow_multiple_attempts,
+		"show_leaderboard": source.show_leaderboard,
 		"description": source.description or "",
 		"questions": [],
 	}

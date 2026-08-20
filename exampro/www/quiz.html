@@ -31,16 +31,28 @@
           </div>
         </template>
 
-        <!-- Name input -->
-        <div class="quiz-input-group">
-          <label>Your Name</label>
-          <input type="text" x-model="participantName" placeholder="Enter your name" class="quiz-input" maxlength="50">
-        </div>
+        <!-- Name input (PIN mode only — Auth mode gets name from login) -->
+        <template x-if="quizInfo.access_type !== 'Auth'">
+          <div class="quiz-input-group">
+            <label>Your Name</label>
+            <input type="text" x-model="participantName" placeholder="Enter your name" class="quiz-input" maxlength="50">
+          </div>
+        </template>
 
-        <button class="quiz-btn quiz-btn-primary" @click="joinQuiz()" :disabled="joining || !participantName.trim()">
-          <span x-show="!joining">Join Quiz</span>
-          <span x-show="joining">Joining...</span>
-        </button>
+        <template x-if="quizInfo.has_attempted && !quizInfo.allow_multiple_attempts">
+          <div class="quiz-already-attempted">
+            <i data-feather="info" style="width:18px;height:18px;"></i>
+            <span>You have already attempted this quiz.</span>
+          </div>
+        </template>
+        <template x-if="!quizInfo.has_attempted || quizInfo.allow_multiple_attempts">
+          <div>
+            <button class="quiz-btn quiz-btn-primary" @click="joinQuiz()" :disabled="joining || !participantName.trim()">
+              <span x-show="!joining">Join Quiz</span>
+              <span x-show="joining">Joining...</span>
+            </button>
+          </div>
+        </template>
         <p x-show="joinError" class="quiz-error" x-text="joinError"></p>
       </div>
     </div>
@@ -101,6 +113,7 @@
         <i x-show="!lastAnswerCorrect" data-feather="x-circle" style="width:64px;height:64px;"></i>
       </div>
       <h3 x-text="lastAnswerCorrect ? 'Correct!' : 'Wrong!'"></h3>
+      <p class="quiz-feedback-correct-answer" x-show="!lastAnswerCorrect && correctOption" x-text="'Correct answer: ' + correctAnswerText"></p>
       <p class="quiz-feedback-points" x-show="quizInfo.quiz_mode === 'Kahoot'" x-text="'+' + lastPointsEarned + ' points'"></p>
     </div>
   </template>
@@ -130,6 +143,9 @@
           <i data-feather="check-circle" style="width:64px;height:64px;color:#198754;"></i>
           <h2>Quiz Complete!</h2>
           <p class="text-muted">Thank you for participating.</p>
+          <button class="quiz-btn quiz-btn-secondary" style="margin-top:1.25rem;" x-show="quizInfo.show_leaderboard" @click="viewLeaderboard()">
+            <i data-feather="bar-chart-2" style="width:16px;height:16px;"></i> View Leaderboard
+          </button>
         </div>
       </template>
 
@@ -156,6 +172,9 @@
               </div>
             </template>
           </div>
+          <button class="quiz-btn quiz-btn-secondary" style="margin-top:1.25rem;width:100%;" x-show="quizInfo.show_leaderboard" @click="viewLeaderboard()">
+            <i data-feather="bar-chart-2" style="width:16px;height:16px;"></i> Full Leaderboard
+          </button>
         </div>
       </template>
     </div>
@@ -220,6 +239,24 @@
     </div>
   </template>
 
+  <!-- 8. PUBLIC LEADERBOARD -->
+  <template x-if="screen === 'public-leaderboard'">
+    <div class="quiz-leaderboard-screen quiz-public-leaderboard">
+      <h2 x-text="quizInfo.title"></h2>
+      <p class="text-muted" style="text-align:center;margin-bottom:1.5rem;">Leaderboard</p>
+      <div class="quiz-leaderboard-list" x-show="leaderboard.length">
+        <template x-for="(entry, i) in leaderboard" :key="i">
+          <div class="quiz-leaderboard-row quiz-leaderboard-animated" :style="'animation-delay: ' + (i * 0.06) + 's'">
+            <span class="quiz-leaderboard-rank" x-text="'#' + (i + 1)"></span>
+            <span class="quiz-leaderboard-name" x-text="entry.participant_name"></span>
+            <span class="quiz-leaderboard-score" x-text="entry.score + ' pts'"></span>
+          </div>
+        </template>
+      </div>
+      <p class="text-muted" style="text-align:center;margin-top:1rem;" x-show="!leaderboard.length">No submissions yet.</p>
+    </div>
+  </template>
+
   <!-- HOST: Leaderboard -->
   <template x-if="screen === 'host-leaderboard'">
     <div class="quiz-leaderboard-screen">
@@ -250,6 +287,7 @@
   window.quizPageData = {
     shortUuid: {{ short_uuid | tojson | safe }},
     isHost: {{ is_host | tojson | safe }},
+    isLeaderboard: {{ is_leaderboard | tojson | safe }},
   };
 </script>
 <script src="/assets/exampro/js/quiz.js"></script>

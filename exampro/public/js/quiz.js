@@ -18,6 +18,7 @@ function quizApp() {
     // Answer state
     answered: false,
     selectedOption: null,
+    correctOption: null,
     lastAnswerCorrect: false,
     lastPointsEarned: 0,
     totalScore: 0,
@@ -42,16 +43,21 @@ function quizApp() {
     theme: 'default',
     joinUrl: '',
 
+    isLeaderboard: false,
+
     init() {
       const pageData = window.quizPageData || {};
       this.shortUuid = pageData.shortUuid || '';
       this.isHost = pageData.isHost || false;
+      this.isLeaderboard = pageData.isLeaderboard || false;
       if (this.isHost) {
         this.screen = 'host-lobby';
       }
 
       this.loadQuizInfo();
-      this.setupRealtime();
+      if (!this.isLeaderboard) {
+        this.setupRealtime();
+      }
     },
 
     loadQuizInfo() {
@@ -63,9 +69,21 @@ function quizApp() {
           this.theme = (this.quizInfo.theme || 'default').toLowerCase().replace(/ /g, '-');
           this.joinUrl = window.location.origin + '/quiz/' + this.shortUuid;
 
+          // Auth mode: redirect guests to login, then back to this quiz
+          if (this.quizInfo.access_type === 'Auth' && (!frappe.session.user || frappe.session.user === 'Guest')) {
+            window.location.href = '/login?redirect-to=' + encodeURIComponent(window.location.pathname);
+            return;
+          }
+
           // If logged in user, pre-fill name
           if (frappe.session.user && frappe.session.user !== 'Guest') {
             this.participantName = frappe.session.user_fullname || frappe.session.user;
+          }
+
+          // Leaderboard mode — load and show public leaderboard
+          if (this.isLeaderboard) {
+            this.viewLeaderboard();
+            return;
           }
 
           // Host mode goes to lobby
@@ -169,6 +187,12 @@ function quizApp() {
       return q;
     },
 
+    get correctAnswerText() {
+      if (!this.correctOption || !this.questions.length) return '';
+      var q = this._normalizeOptions(this.questions[this.currentQuestionIdx] || {});
+      return (q.options || [])[this.correctOption - 1] || '';
+    },
+
     get currentQuestion() {
       if (!this.questions.length) return { question: '', options: [] };
       var q = this.questions[this.currentQuestionIdx] || { question: '', options: [] };
@@ -179,6 +203,7 @@ function quizApp() {
       this.screen = 'question';
       this.answered = false;
       this.selectedOption = null;
+      this.correctOption = null;
       this.questionStartTime = Date.now();
       this.timerPercent = 100;
 
@@ -255,6 +280,7 @@ function quizApp() {
           const data = r.message;
           this.lastAnswerCorrect = data.is_correct || false;
           this.lastPointsEarned = data.points_earned || 0;
+          this.correctOption = data.correct_option || null;
           this.totalScore += this.lastPointsEarned;
 
           // Show feedback briefly
@@ -324,6 +350,23 @@ function quizApp() {
     copyToClipboard(text) {
       navigator.clipboard.writeText(text).then(() => {
         frappe.show_alert({ message: 'Copied!', indicator: 'green' }, 2);
+      });
+    },
+
+    viewLeaderboard() {
+      frappe.call({
+        method: 'exampro.exam_pro.api.quick_quiz.get_leaderboard',
+        args: { short_uuid: this.shortUuid },
+        callback: (r) => {
+          this.leaderboard = (r.message && r.message.leaderboard) || [];
+          this.screen = 'public-leaderboard';
+          this.$nextTick(() => {
+            if (typeof feather !== 'undefined') feather.replace();
+          });
+        },
+        error: () => {
+          this.joinError = 'Leaderboard is not available for this quiz.';
+        }
       });
     },
 

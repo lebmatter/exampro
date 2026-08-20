@@ -110,6 +110,8 @@ function quizStudioApp() {
         marks_per_question: 1,
         randomize_questions: 0,
         show_correct_after_answer: 0,
+        allow_multiple_attempts: 0,
+        show_leaderboard: 0,
         description: "",
         questions: [],
       };
@@ -162,7 +164,8 @@ function quizStudioApp() {
         // Editing existing — copy settings back
         var keep = ["title", "quiz_mode", "status", "access_type", "pin_code",
           "timer_enabled", "timer_seconds", "theme", "marks_per_question",
-          "randomize_questions", "description"];
+          "randomize_questions", "show_correct_after_answer",
+          "allow_multiple_attempts", "show_leaderboard", "description"];
         for (var i = 0; i < keep.length; i++) {
           self.editData[keep[i]] = self.modalData[keep[i]];
         }

@@ -89,6 +89,18 @@
   margin-top: 0.75rem;
 }
 
+.quiz-already-attempted {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: var(--subtle-fg, #f0f0f0);
+  color: var(--text-muted, #6c757d);
+  font-size: 0.9rem;
+  margin-top: 0.5rem;
+}
+
 /* ---------- Inputs & Buttons ---------- */
 
 .quiz-input-group {
@@ -441,6 +453,13 @@
   margin: 1rem 0 0.5rem;
 }
 
+.quiz-feedback-correct-answer {
+  font-size: 1rem;
+  font-weight: 500;
+  margin-top: 0.25rem;
+  opacity: 0.85;
+}
+
 .quiz-feedback-points {
   font-size: 1.2rem;
   font-weight: 600;
@@ -513,6 +532,12 @@
 .quiz-leaderboard-score {
   font-weight: 700;
   color: #495057;
+}
+
+/* ---------- Public Leaderboard ---------- */
+
+.quiz-public-leaderboard {
+  padding-top: 3rem;
 }
 
 /* ---------- 6. Complete Screen ---------- */
