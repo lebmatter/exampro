@@ -381,16 +381,31 @@ def get_quiz_submissions(quiz_name):
 	partner = _check_manager_or_partner()
 	_assert_quiz_partner(quiz_name, partner)
 
-	submissions = frappe.get_all(
+	all_submissions = frappe.get_all(
 		"Quick Quiz Submission",
 		filters={"quiz": quiz_name},
 		fields=[
-			"name", "participant_name", "participant_email",
+			"name", "participant_name", "participant_email", "user",
 			"score", "total_points", "correct_count", "total_questions",
 			"time_taken_seconds", "status", "started_at", "completed_at",
+			"creation",
 		],
-		order_by="score desc, time_taken_seconds asc",
+		order_by="creation desc",
 	)
+
+	seen = set()
+	submissions = []
+	for s in all_submissions:
+		key = s.user or s.participant_email or s.participant_name
+		if key in seen:
+			continue
+		seen.add(key)
+		s.participant_name = s.participant_name or s.participant_email or "Anonymous"
+		s.pop("user", None)
+		s.pop("creation", None)
+		submissions.append(s)
+
+	submissions.sort(key=lambda s: (-1 * (s.score or 0), s.time_taken_seconds or 0))
 
 	return {"submissions": submissions}
 
