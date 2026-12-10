@@ -98,6 +98,17 @@ def _build_leaderboard(quiz_name, limit=20):
 	return unique[:limit]
 
 
+def _quiz_room(short_uuid):
+	"""Socket room for a live quiz.
+
+	Frappe's realtime server only lets a browser join its own user room, doc
+	rooms it has read permission on, and task rooms. Quiz participants may be
+	guests, so the quiz uses a task room: the client joins it with
+	`frappe.realtime.task_subscribe("quiz:<short_uuid>")`.
+	"""
+	return f"task_progress:quiz:{short_uuid}"
+
+
 def _broadcast_question(quiz, question_idx):
 	"""Broadcast a single question (without correct answer) to the quiz room."""
 	questions = quiz.questions or []
@@ -121,7 +132,7 @@ def _broadcast_question(quiz, question_idx):
 		message["timer_seconds"] = quiz.timer_seconds
 
 	frappe.publish_realtime(
-		"quiz_question", message=message, room=f"quiz:{quiz.short_uuid}"
+		"quiz_question", message=message, room=_quiz_room(quiz.short_uuid)
 	)
 
 
@@ -229,6 +240,14 @@ def join_quiz(short_uuid, participant_name, pin=None):
 	})
 	submission.insert(ignore_permissions=True)
 
+	# Signal the host lobby to refresh its participant list
+	frappe.publish_realtime(
+		"quiz_participant_joined",
+		message={"short_uuid": quiz.short_uuid},
+		room=_quiz_room(quiz.short_uuid),
+		after_commit=True,
+	)
+
 	# Build questions list without correct answers
 	questions = _build_question_list(quiz, include_correct=False)
 
@@ -315,7 +334,7 @@ def submit_answer(submission_id, question_idx, selected_option, time_taken_ms=0)
 		frappe.publish_realtime(
 			"quiz_answer_count",
 			message={"question_idx": question_idx, "count": answer_count},
-			room=f"quiz:{quiz.short_uuid}",
+			room=_quiz_room(quiz.short_uuid),
 		)
 
 	# Build response
@@ -334,7 +353,9 @@ def finish_quiz(submission_id):
 		"Quick Quiz Submission", submission_id, ignore_permissions=True
 	)
 	if submission.status == "Completed":
-		frappe.throw("This submission is already completed")
+		# Already finalised, e.g. by host_end_quiz. Participants call this when
+		# they receive `quiz_ended`, so it must be safe to repeat.
+		return {"status": "Completed"}
 
 	submission.status = "Completed"
 	submission.completed_at = now()
@@ -488,7 +509,7 @@ def host_show_leaderboard(short_uuid):
 	frappe.publish_realtime(
 		"quiz_leaderboard",
 		message={"leaderboard": leaderboard},
-		room=f"quiz:{quiz.short_uuid}",
+		room=_quiz_room(quiz.short_uuid),
 	)
 
 	return {"leaderboard": leaderboard}
@@ -532,7 +553,7 @@ def host_end_quiz(short_uuid):
 	frappe.publish_realtime(
 		"quiz_ended",
 		message={"leaderboard": leaderboard},
-		room=f"quiz:{quiz.short_uuid}",
+		room=_quiz_room(quiz.short_uuid),
 	)
 
 	return {"leaderboard": leaderboard}

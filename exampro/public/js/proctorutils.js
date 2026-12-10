@@ -63,6 +63,7 @@ function proctorApp() {
       // Initialize components
       this.setupVideoEventListeners();
       this.startUpdateIntervals();
+      this.setupRealtime();
       
       // Initial data load
       await this.updateVideoList();
@@ -423,9 +424,15 @@ function proctorApp() {
         clearInterval(this.chatUpdateInterval);
       }
       
-      // Set up interval for updating messages
+      // Chat messages arrive via the `exam_message` realtime push (see
+      // setupRealtime). This poll is the fallback: every 15s while the socket
+      // is up, every 1s (the original rate) while it is down.
+      let lastChatFetch = 0;
       this.chatUpdateInterval = setInterval(() => {
-        if (this.currentChatSubmission === submission.name) {
+        if (this.currentChatSubmission !== submission.name) return;
+        const interval = examRealtimeConnected() ? 15000 : 1000;
+        if (Date.now() - lastChatFetch >= interval - 200) {
+          lastChatFetch = Date.now();
           this.updateChatMessages(submission.name);
         }
       }, 1000);
@@ -791,6 +798,45 @@ function proctorApp() {
       });
     },
     
+    // Realtime pushes from the server. These only shorten the wait; the
+    // intervals in startUpdateIntervals() remain as the fallback.
+    setupRealtime() {
+      // Many candidates can raise warnings at once, so coalesce refreshes.
+      const throttle = (fn, ms) => {
+        let timer = null;
+        return () => {
+          if (timer) return;
+          timer = setTimeout(() => { timer = null; fn(); }, ms);
+        };
+      };
+      const refreshSidebar = throttle(() => this.updateSidebarMessages(), 1000);
+      const refreshCandidates = throttle(() => this.updateCandidateLists(), 1000);
+
+      const attach = () => {
+        // init() can run more than once (Alpine auto-init plus x-init)
+        if (this._realtimeAttached) return;
+        this._realtimeAttached = true;
+        examRealtimeOn("exam_message", (data) => {
+          refreshSidebar();
+          if (data && data.exam_submission === this.currentChatSubmission) {
+            this.updateChatMessages(data.exam_submission);
+          }
+        }, () => {
+          // (re)connected: catch up on anything missed while offline
+          refreshSidebar();
+          refreshCandidates();
+        });
+        examRealtimeOn("exam_submission_status", () => {
+          refreshCandidates();
+          refreshSidebar();
+        });
+      };
+      // frappe.realtime is initialised in a frappe.ready callback, which may
+      // run after Alpine's init.
+      if (typeof frappe !== "undefined" && frappe.ready) frappe.ready(attach);
+      else attach();
+    },
+
     startUpdateIntervals() {
       setInterval(async () => {
         await this.updateVideoList();

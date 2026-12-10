@@ -105,40 +105,62 @@ function quizApp() {
     },
 
     setupRealtime() {
-      if (!frappe.realtime) return;
+      // frappe.realtime is initialised in a frappe.ready callback, which may
+      // run after Alpine's init, so attach from frappe.ready as well.
+      frappe.ready(() => this._attachRealtime());
+    },
 
-      // Subscribe to quiz room
+    realtimeConnected() {
+      return !!(frappe.realtime && frappe.realtime.socket && frappe.realtime.socket.connected);
+    },
+
+    _attachRealtime() {
+      if (!frappe.realtime || !frappe.realtime.socket) return;
+      // init() can run more than once (Alpine auto-init plus x-init)
+      if (this._realtimeAttached) return;
+      this._realtimeAttached = true;
+
+      // Quiz events are published to a task room (see _quiz_room in
+      // quick_quiz.py). Rooms are dropped on disconnect, so join on every
+      // (re)connect.
+      const room = 'quiz:' + this.shortUuid;
+      frappe.realtime.socket.on('connect', () => {
+        frappe.realtime.socket.emit('task_subscribe', room);
+        if (this.isHost && this.screen === 'host-lobby') this.pollParticipants();
+      });
+
+      // A participant only reacts once they have joined (have a submission).
+      const joined = () => !this.isHost && !!this.submissionId;
+
       frappe.realtime.on('quiz_question', (data) => {
-        if (!this.isHost) {
-          this.currentQuestionIdx = data.question_idx;
+        if (joined()) {
           this.showQuestion(data);
         }
       });
 
       frappe.realtime.on('quiz_answer_count', (data) => {
-        if (this.isHost) {
-          this.hostAnswerCount = data.answer_count;
+        if (this.isHost && data.question_idx === this.currentQuestionIdx) {
+          this.hostAnswerCount = data.count;
         }
       });
 
       frappe.realtime.on('quiz_leaderboard', (data) => {
-        this.leaderboard = data.rankings;
-        if (!this.isHost) {
-          this.screen = 'leaderboard';
-        }
+        if (!joined()) return;
+        this.leaderboard = data.leaderboard || [];
+        this.screen = 'leaderboard';
         this.$nextTick(() => {
           if (typeof feather !== 'undefined') feather.replace();
         });
       });
 
       frappe.realtime.on('quiz_ended', () => {
-        this.finishQuiz();
+        if (joined() && this.screen !== 'complete') {
+          this.finishQuiz();
+        }
       });
 
-      frappe.realtime.on('quiz_participant_joined', (data) => {
-        if (this.isHost) {
-          this.participants = data.participants || this.participants;
-        }
+      frappe.realtime.on('quiz_participant_joined', () => {
+        if (this.isHost) this.pollParticipants();
       });
     },
 
@@ -373,8 +395,19 @@ function quizApp() {
     // ---- Host functions ----
 
     startParticipantPolling() {
+      // New participants are announced by the `quiz_participant_joined`
+      // push. This poll is the fallback: every 15s while the socket is up,
+      // every 3s (the original rate) while it is down.
+      if (this.participantPollInterval) clearInterval(this.participantPollInterval);
+      let lastPoll = Date.now();
       this.pollParticipants();
-      this.participantPollInterval = setInterval(() => this.pollParticipants(), 3000);
+      this.participantPollInterval = setInterval(() => {
+        const interval = this.realtimeConnected() ? 15000 : 3000;
+        if (Date.now() - lastPoll >= interval - 200) {
+          lastPoll = Date.now();
+          this.pollParticipants();
+        }
+      }, 3000);
     },
 
     pollParticipants() {
@@ -431,7 +464,7 @@ function quizApp() {
         method: 'exampro.exam_pro.api.quick_quiz.host_show_leaderboard',
         args: { short_uuid: this.shortUuid },
         callback: (r) => {
-          this.leaderboard = (r.message && r.message.rankings) || [];
+          this.leaderboard = (r.message && r.message.leaderboard) || [];
           this.screen = 'host-leaderboard';
           this.$nextTick(() => {
             if (typeof feather !== 'undefined') feather.replace();

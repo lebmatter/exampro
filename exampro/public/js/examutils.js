@@ -11,6 +11,67 @@ function examCall(opts) {
     return frappe.call(opts);
 }
 
+// ---- Realtime helpers -------------------------------------------------------
+// Server pushes (frappe.publish_realtime) replace fast polling, but delivery is
+// best-effort: an event sent while the socket is down is lost. So every
+// consumer keeps a poll whose rate depends on the socket state — slow while
+// connected (safety net), the original fast rate while disconnected.
+
+function examRealtimeSocket() {
+    return (typeof frappe !== "undefined" && frappe.realtime && frappe.realtime.socket) || null;
+}
+
+function examRealtimeConnected() {
+    const socket = examRealtimeSocket();
+    return !!(socket && socket.connected);
+}
+
+// Subscribe to a realtime event. `onConnect` (optional) runs on every
+// (re)connect so the caller can catch up on anything missed while offline.
+// Returns false when realtime is unavailable on this page.
+function examRealtimeOn(event, handler, onConnect) {
+    const socket = examRealtimeSocket();
+    if (!socket) return false;
+    frappe.realtime.on(event, handler); // also opens the lazy connection
+    if (onConnect) socket.on("connect", onConnect);
+    _examRealtimeKeepAlive();
+    return true;
+}
+
+// Frappe's client stops after 3 failed reconnect attempts, which would leave a
+// long exam on fast polling after one network blip. Retry once a minute.
+var _examRealtimeKeepAliveTimer = null;
+function _examRealtimeKeepAlive() {
+    if (_examRealtimeKeepAliveTimer) return;
+    _examRealtimeKeepAliveTimer = setInterval(function () {
+        const socket = examRealtimeSocket();
+        if (socket && !socket.connected && !socket.active) socket.connect();
+    }, 60000);
+}
+
+// Run `fn` at `fastMs` while the socket is down and at `slowMs` while it is up.
+// Returns { now(), stop() }; call now() from a realtime handler.
+function examAdaptivePoll(fn, fastMs, slowMs) {
+    let last = 0;
+    const now = function () { last = Date.now(); fn(); };
+    const timer = setInterval(function () {
+        const interval = examRealtimeConnected() ? slowMs : fastMs;
+        // small slack so timer jitter does not skip a whole tick
+        if (Date.now() - last >= interval - 200) now();
+    }, fastMs);
+    return { now: now, stop: function () { clearInterval(timer); } };
+}
+
+// Candidate/proctor message sync for one submission: fetch on the
+// `exam_message` push, on reconnect, and on the adaptive poll.
+function startExamMessageSync(examSubmission) {
+    const poll = examAdaptivePoll(function () { updateMessages(examSubmission); }, 3000, 30000);
+    examRealtimeOn("exam_message", function (data) {
+        if (data && data.exam_submission === examSubmission) poll.now();
+    }, poll.now);
+    return poll;
+}
+
 const examAlert = (alertTitle, alertText) => {
     $('#alertTitle').text(alertTitle);
     $('#alertText').text(alertText);

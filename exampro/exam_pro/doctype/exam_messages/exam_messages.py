@@ -10,30 +10,8 @@ from exampro.exam_pro.doctype.exam_submission.exam_submission import terminate_e
 class ExamMessages(Document):
 
 	def after_insert(self):
-		# trigger webocket msg to proctor and candidate
-		# chat_message = {
-		# 		"creation": self.timestamp,
-		# 		"exam_submission": self.exam_submission,
-		# 		"message": self.message,
-		# 		"type_of_message": self.type_of_message
-		# }
-		# frappe.publish_realtime(
-		# 	event='newcandidatemsg',
-		# 	message=chat_message,
-		# 	user=frappe.db.get_value(
-		# 		"Exam Submission", self.exam_submission, "candidate"
-		# ))
+		self.notify_realtime()
 
-		# if there is an assigned proctor, send a msg
-		# proctor = frappe.db.get_value(
-		# 		"Exam Submission", self.exam_submission, "assigned_proctor"
-		# )
-		# if proctor:
-		# 	frappe.publish_realtime(
-		# 		event='newproctormsg',
-		# 		message=chat_message,
-		# 		user=proctor
-		# 	)
 		# update critical warning error
 		wc = frappe.db.get_value("Exam Submission", self.exam_submission, "warning_count") or 0
 		new_wc = wc + 1
@@ -47,3 +25,24 @@ class ExamMessages(Document):
 			if new_wc > max_warning:
 				terminate_exam(self.exam_submission, check_permission=False)
 
+	def notify_realtime(self):
+		"""Tell the candidate and the assigned proctor that a message was added.
+
+		The event is only a signal carrying the submission name: clients react
+		by calling the existing `exam_messages` endpoint, so the permission
+		checks and the message format stay in one place. It is sent after
+		commit so that fetch always sees the new row. Delivery is best-effort;
+		clients keep a slow fallback poll.
+		"""
+		candidate, proctor = frappe.db.get_value(
+			"Exam Submission", self.exam_submission, ["candidate", "assigned_proctor"]
+		) or (None, None)
+		payload = {
+			"exam_submission": self.exam_submission,
+			"type_of_message": self.type_of_message,
+		}
+		for user in {candidate, proctor}:
+			if user:
+				frappe.publish_realtime(
+					"exam_message", message=payload, user=user, after_commit=True
+				)

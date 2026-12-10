@@ -978,14 +978,9 @@ frappe.ready(() => {
         showSubmitConfirmPage();
     });
 
-    // frappe.realtime.on('newcandidatemsg', (data) => {
-    //     convertedTime = timeAgo(data.creation);
-    //     addChatBubble(convertedTime, data.message, data.type_of_message)
-    // });
-
-    setInterval(function () {
-        updateMessages(exam["exam_submission"]);
-    }, 3000); // 3 seconds
+    // Messages arrive via a realtime push; polling is only the fallback
+    // (30s while the socket is up, 3s while it is down).
+    startExamMessageSync(exam["exam_submission"]);
 
     // Attach event listener for all inputs with names starting with "qs_"
     $(document).on('change', 'input[name^="qs_"]', function () {

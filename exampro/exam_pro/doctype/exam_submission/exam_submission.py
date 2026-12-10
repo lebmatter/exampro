@@ -304,6 +304,10 @@ class ExamSubmission(Document):
 			if (needs_proctoring and not self.assigned_proctor) or (needs_evaluation and not self.assigned_evaluator):
 				self.assign_proctor_evaluator()
 
+	def on_update(self):
+		if self.has_value_changed("status"):
+			notify_proctor_status(self.name, self.status, self.assigned_proctor)
+
 	def assign_proctor_evaluator(self):
 		"""
 		Assign a proctor and evaluator keeping round robin distribution
@@ -363,6 +367,31 @@ class ExamSubmission(Document):
 			self.reset_password_key = frappe.db.get_value("User", self.candidate, "reset_password_key")
 
 		self.submitted_answers = []
+
+
+_NO_PROCTOR = object()
+
+
+def notify_proctor_status(exam_submission, status, proctor=_NO_PROCTOR):
+	"""Signal the assigned proctor that a submission changed status.
+
+	Lets the proctor page refresh its candidate lists when a candidate starts,
+	submits or is terminated instead of waiting for its next poll. Sent after
+	commit; best-effort, the page still polls as a fallback. Call this
+	explicitly wherever status is written with frappe.db.set_value, since that
+	bypasses the document's on_update.
+	"""
+	if proctor is _NO_PROCTOR:
+		proctor = frappe.db.get_value("Exam Submission", exam_submission, "assigned_proctor")
+	if not proctor:
+		return
+	frappe.publish_realtime(
+		"exam_submission_status",
+		message={"exam_submission": exam_submission, "status": status},
+		user=proctor,
+		after_commit=True,
+	)
+
 
 @frappe.whitelist()
 def prepare_submission_doc(exam_submission):
@@ -627,6 +656,7 @@ def start_exam(exam_submission=None):
 		"status": "Started",
 		"exam_started_time": start_time,
 	})
+	notify_proctor_status(exam_submission, "Started")
 	frappe.db.commit()
 
 	sched = frappe.get_cached_value(
@@ -689,6 +719,7 @@ def end_exam(exam_submission=None):
 		cache_key = f"tracking_data:{exam_submission}"
 		frappe.cache().delete_value(cache_key)
 
+		notify_proctor_status(exam_submission, "Submitted")
 		frappe.db.commit()
 
 	exam = frappe.get_cached_value(
