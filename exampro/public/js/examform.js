@@ -359,7 +359,7 @@ async function sendVideoBlob(blob) {
     // breaking the signature.
     let mint;
     try {
-        mint = await frappe.call({
+        mint = await examCall({
             method: "exampro.exam_pro.doctype.exam_submission.exam_submission.get_video_upload_url",
             type: "POST",
             args: {
@@ -538,7 +538,7 @@ function startRecording() {
                                 return;
                             }
                             // Send tracking data to server
-                            frappe.call({
+                            examCall({
                                 method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_tracking_info",
                                 type: "POST",
                                 args: {
@@ -777,7 +777,7 @@ function terminateForNoScreenCapture() {
     fullscreenExitedIntentionally = true;
     cancelScreenCaptureCountdown();
 
-    frappe.call({
+    examCall({
         method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_exam_message",
         type: "POST",
         args: {
@@ -1014,7 +1014,7 @@ frappe.ready(() => {
 
 
 function updateOverviewMap() {
-    frappe.call({
+    examCall({
         method: "exampro.exam_pro.doctype.exam_submission.exam_submission.exam_overview",
         args: {
             "exam_submission": exam.exam_submission,
@@ -1113,7 +1113,7 @@ function navigateToQuestion(qsno) {
         // Submit if there's meaningful content or if marked for later
         if ((textContent && textContent.trim() !== "") || mrkForLtr) {
             // Submit the current subjective answer before navigating
-            frappe.call({
+            examCall({
                 method: "exampro.exam_pro.doctype.exam_submission.exam_submission.submit_question_response",
                 type: "POST",
                 // Async: navigation happens in the callback below, which already
@@ -1410,7 +1410,7 @@ function renderCurrentQuestion() {
 
 function sendMessage(message, messageType, warningType) {
     if (currentQsNo > 1) {
-        frappe.call({
+        examCall({
             method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_exam_message",
             type: "POST",
             args: {
@@ -1430,7 +1430,7 @@ function sendMessage(message, messageType, warningType) {
 function sendChatMessage() {
     var message = $('#chat-input').val().trim();
     if(message) {
-        frappe.call({
+        examCall({
             method: "exampro.exam_pro.doctype.exam_submission.exam_submission.post_exam_message",
             type: "POST",
             args: {
@@ -1467,7 +1467,7 @@ function isWebcamGated() {
 function endExam(isAutoSubmit) {
     if (!examEnded) {
         fullscreenExitedIntentionally = true;
-        frappe.call({
+        examCall({
             method: "exampro.exam_pro.doctype.exam_submission.exam_submission.end_exam",
             type: "POST",
             args: {
@@ -1508,7 +1508,7 @@ function startExam() {
         startScreenCapture();
     }
 
-    frappe.call({
+    examCall({
         method: "exampro.exam_pro.doctype.exam_submission.exam_submission.start_exam",
         type: "POST",
         args: {
@@ -1534,7 +1534,7 @@ function getQuestion(qsno) {
     clearTimeout(submitAnswerTimeout);
     // Callers (Next click, navigateToQuestion, subjective branches) save the
     // current answer before invoking getQuestion, so no save is done here.
-    frappe.call({
+    examCall({
         method: "exampro.exam_pro.doctype.exam_submission.exam_submission.get_question",
         type: "POST",
         args: {
@@ -1570,7 +1570,7 @@ function showSubmitConfirmPage() {
 
         // user wants to end the exam
         // Need to fetch the latest overview data to reflect changes from the last question
-        frappe.call({
+        examCall({
             method: "exampro.exam_pro.doctype.exam_submission.exam_submission.exam_overview",
             args: {
                 "exam_submission": exam.exam_submission,
@@ -1676,7 +1676,7 @@ function submitAnswer(loadNext) {
     }
 
     isSubmittingAnswer = true;
-    frappe.call({
+    examCall({
         method: "exampro.exam_pro.doctype.exam_submission.exam_submission.submit_question_response",
         type: "POST",
         args: {

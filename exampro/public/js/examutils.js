@@ -1,5 +1,16 @@
 const existingMessages = {};
 
+// Wrapper around frappe.call that posts to /api/method/<dotted.path> instead of
+// the site root. The website frappe.call sends every request to "/", which
+// makes all exam traffic look like one URL to a CDN/WAF; a per-method URL lets
+// rate-limit rules be scoped per endpoint. Auth, CSRF and args are unchanged.
+function examCall(opts) {
+    if (opts && opts.method && !opts.url) {
+        opts.url = "/api/method/" + opts.method;
+    }
+    return frappe.call(opts);
+}
+
 const examAlert = (alertTitle, alertText) => {
     $('#alertTitle').text(alertTitle);
     $('#alertText').text(alertText);
@@ -173,7 +184,7 @@ const updateMessages = (exam_submission) => {
     if (!(exam_submission in existingMessages)) {
         existingMessages[exam_submission] = [];
     }
-    frappe.call({
+    examCall({
         method: "exampro.exam_pro.doctype.exam_submission.exam_submission.exam_messages",
         args: {
             'exam_submission': exam_submission,

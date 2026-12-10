@@ -215,7 +215,7 @@ class ScreenCapture {
   _uploadScreenshot(blob) {
     var self = this;
     return new Promise(function (resolve) {
-      frappe.call({
+      examCall({
         method: "exampro.exam_pro.doctype.exam_submission.exam_submission.get_screenshot_upload_url",
         type: "POST",
         args: {
